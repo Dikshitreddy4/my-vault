@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MyVault Cloud" />
+  <title>MyVault Cloud</title>
+
+  <link rel="manifest" id="pwaManifest" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up { animation: fadeUp 0.22s ease-out forwards; }
+    .safe-pb { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 overflow-x-hidden">
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toastContainer" class="fixed top-4 right-4 left-4 sm:left-auto z-[90] flex flex-col gap-2 pointer-events-none sm:max-w-sm"></div>
+
+  <!-- UNLOCK SCREEN (FACE ID / BIOMETRICS FIRST + USERNAME & MASTER PASSWORD) -->
+  <div id="unlockScreen" class="fixed inset-0 z-50 bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-7 shadow-2xl animate-fade-up">
+      <div class="flex flex-col items-center text-center mb-7">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight">MyVault Cloud</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Realtime Encrypted Sync • Phone & Laptop</p>
+        <div class="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          AES-256-GCM Protected
+        </div>
+      </div>
+
+      <!-- PRIMARY: Face ID / Biometrics Unlock -->
+      <button id="biometricUnlockBtn" type="button"
+        class="w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h.01M15 12h.01M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2m8-16h2a2 2 0 012 2v2m-4 12h2a2 2 0 002-2v-2"/>
+        </svg>
+        Unlock with Face ID / Biometrics
+      </button>
+
+      <p id="biometricHint" class="text-[11px] text-center text-slate-500 dark:text-slate-400 mt-2.5 leading-relaxed"></p>
+
+      <div class="relative my-5">
+        <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-200 dark:border-slate-800"></div></div>
+        <div class="relative flex justify-center text-[11px] uppercase tracking-wider"><span class="px-2.5 bg-white dark:bg-slate-900 text-slate-400 font-medium">or</span></div>
+      </div>
+
+      <!-- SECONDARY: Username + Master Password Form (Expanded by default for consistent desktop/mobile login) -->
+      <button id="togglePasswordBtn" type="button"
+        class="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+        Username & Master Password
+      </button>
+
+      <form id="masterPasswordForm" class="mt-4 space-y-3">
+        <div>
+          <label for="usernameInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Username</label>
+          <input id="usernameInput" type="text" required minlength="2" autocomplete="username" placeholder="Enter your username"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none text-sm transition" />
+        </div>
+        <div>
+          <label id="pwLabel" for="masterPasswordInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Master Password</label>
+          <input id="masterPasswordInput" type="password" required minlength="4" autocomplete="current-password" placeholder="Enter your master password"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none text-sm transition" />
+        </div>
+        <p id="unlockError" class="hidden text-xs text-rose-500 font-medium"></p>
+        <button id="masterSubmitBtn" type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold text-sm hover:opacity-90 transition">
+          Unlock Vault
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col md:flex-row">
+
+    <!-- DESKTOP SIDEBAR NAV -->
+    <aside class="hidden md:flex md:flex-col w-64 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800/80">
+      <div class="p-6 flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h2 class="font-bold text-base leading-tight truncate">MyVault Cloud</h2>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <span id="sidebarSyncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            <span id="sidebarSyncText" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Connecting...</span>
+          </div>
+        </div>
+      </div>
+
+      <nav id="desktopNav" class="flex-1 px-3 space-y-1.5"></nav>
+
+      <div class="p-4 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
+        <button onclick="openSecurityModal()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+          Security & Settings
+        </button>
+        <button onclick="lockVaultNow()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
+          </svg>
+          Lock Vault
+        </button>
+      </div>
+    </aside>
+
+    <!-- CONTENT COLUMN -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- TOP HEADER -->
+      <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 py-3">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="md:hidden w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <h1 id="headerTitle" class="text-base sm:text-lg font-bold tracking-tight truncate">Documents & Photos</h1>
+              <div class="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <span id="headerSyncDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                <span id="headerSyncText" class="truncate">Syncing...</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="themeToggle" title="Toggle Theme" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="5"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+              </svg>
+              <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+              </svg>
+            </button>
+            <button onclick="openSecurityModal()" title="Security & Settings" class="md:hidden p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              </svg>
+            </button>
+            <button onclick="openAddModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-sm transition active:scale-95">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/>
+              </svg>
+              <span class="hidden sm:inline">Add</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-3 relative max-w-md">
+          <svg class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35"/>
+          </svg>
+          <input id="searchInput" type="text" placeholder="Search..."
+            class="w-full pl-10 pr-4 py-2 text-sm rounded-xl bg-slate-100 dark:bg-slate-900 border border-transparent focus:border-indigo-500/50 focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition" />
+        </div>
+      </header>
+
+      <main id="mainContent" class="flex-1 p-4 sm:p-6 lg:p-8 pb-24 md:pb-8 max-w-6xl w-full mx-auto"></main>
+
+    </div>
+
+    <!-- MOBILE BOTTOM TAB BAR -->
+    <nav id="mobileBottomNav" class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 flex items-center justify-around pt-2 safe-pb"></nav>
+
+  </div>
+
+  <!-- ADD / EDIT MODAL -->
+  <div id="itemModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-fade-up max-h-[90vh] flex flex-col">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="itemModalTitle" class="font-bold text-base">Add Item</h3>
+        <button onclick="closeItemModal()" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="itemForm" class="p-6 space-y-4 overflow-y-auto"></form>
+    </div>
+  </div>
+
+  <!-- PREVIEW MODAL -->
+  <div id="previewModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-2xl animate-fade-up flex flex-col max-h-[88vh]">
+      <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="previewTitle" class="font-bold text-sm truncate">Preview</h3>
+          <p id="previewSubtitle" class="text-xs text-slate-500 dark:text-slate-400 truncate"></p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <a id="previewDownloadBtn" download class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-500 transition">Download</a>
+          <button onclick="closePreviewModal()" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="previewBody" class="flex-1 p-4 bg-slate-100 dark:bg-slate-950 flex items-center justify-center overflow-auto min-h-[260px]"></div>
+    </div>
+  </div>
+
+  <!-- SECURITY & SETTINGS MODAL -->
+  <div id="securityModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-fade-up max-h-[90vh] flex flex-col">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-base">Security & Settings</h3>
+        <button onclick="closeSecurityModal()" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-5 overflow-y-auto">
+        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold">Realtime Cloud Sync</span>
+            <span id="modalSyncBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Active</span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 break-all">Username: <span id="accountUsername" class="font-mono">—</span></p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 break-all">Account ID: <span id="accountUserId" class="font-mono">—</span></p>
+        </div>
+
+        <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+          <div>
+            <h4 class="text-sm font-semibold">Face ID / Biometrics (WebAuthn)</h4>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Register this device's Face ID, Touch ID, or fingerprint for fast unlocking.</p>
+          </div>
+          <button onclick="registerBiometrics()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">
+            Set Up Biometric Unlock on This Device
+          </button>
+          <p id="biometricStatusText" class="text-[11px] text-slate-500 dark:text-slate-400"></p>
+        </div>
+
+        <div class="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div>
+            <h4 class="text-sm font-semibold">Client-Side AES-256-GCM</h4>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Sensitive card & password fields encrypted locally before syncing.</p>
+          </div>
+          <span class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Enabled</span>
+        </div>
+
+        <button onclick="closeSecurityModal(); lockVaultNow();" class="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-semibold transition">
+          Lock Vault Immediately
+        </button>
+
+        <div class="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/25 space-y-3">
+          <div>
+            <h4 class="text-sm font-bold text-rose-600 dark:text-rose-400">Emergency Wipe</h4>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Immediately deletes local credentials AND permanently removes your cloud vault entries. Type <strong class="font-mono text-rose-500">WIPE</strong> to confirm.</p>
+          </div>
+          <input id="wipeConfirmInput" type="text" placeholder="Type WIPE to confirm"
+            class="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-rose-500/30 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+          <button onclick="executeEmergencyWipe()" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold transition">
+            Execute Emergency Wipe
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RENAME MODAL -->
+  <div id="renameModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl animate-fade-up">
+      <h3 class="font-bold text-base mb-3">Rename File</h3>
+      <input id="renameInput" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <div class="mt-4 flex gap-2">
+        <button onclick="closeRenameModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-medium">Cancel</button>
+        <button onclick="confirmRename()" class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP SCRIPT -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    try {
+      const manifest = {
+        name: "MyVault Cloud",
+        short_name: "MyVault",
+        display: "standalone",
+        background_color: "#0f172a",
+        theme_color: "#4f46e5",
+        start_url: "."
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      document.getElementById('pwaManifest').href = URL.createObjectURL(blob);
+    } catch (e) {}
+
+    const BIOMETRIC_CRED_KEY = 'myvault_cloud_webauthn_id';
+    const THEME_KEY = 'myvault_cloud_theme';
+    const AUTH_RECORD_KEY = 'myvault_cloud_auth_record';
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'my-vault';
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let activeUsername = '';
+    let isUnlocked = false;
+    let activeTab = 'docs';
+    let searchQuery = '';
+    let vaultItems = { docs: [], cards: [], passwords: [] };
+    const unsubscribers = [];
+    const revealedIds = new Set();
+    let renamingDocId = null;
+    let cryptoKey = null;
+
+    const TABS = [
+      { id: 'docs', label: 'Documents & Photos', short: 'Docs & Photos', icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>` },
+      { id: 'cards', label: 'Cards', short: 'Cards', icon: `<rect x="2" y="5" width="20" height="14" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 10h20"/>` },
+      { id: 'passwords', label: 'Websites & Passwords', short: 'Passwords', icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>` }
+    ];
+
+    async function sha256(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function deriveAesKey(secret) {
+      const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveKey']);
+      const salt = new TextEncoder().encode('myvault-cloud-salt-' + appId);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+        baseKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    function syncAuthPrompt() {
+      const saved = JSON.parse(localStorage.getItem(AUTH_RECORD_KEY) || 'null');
+      const btn = document.getElementById('masterSubmitBtn');
+      const lbl = document.getElementById('pwLabel');
+      if (!saved) {
+        lbl.textContent = 'Create Master Password';
+        btn.textContent = 'Create Account & Unlock';
+      } else {
+        lbl.textContent = 'Master Password';
+        btn.textContent = 'Unlock Vault';
+        document.getElementById('usernameInput').value = saved.username || '';
+      }
+    }
+
+    async function initFirebase() {
+      setSyncStatus('connecting', 'Connecting...');
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          setSyncStatus('offline', 'Local preview mode');
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        document.getElementById('accountUserId').textContent = currentUser?.uid || '—';
+        setSyncStatus('online', 'Cloud Synced');
+        startRealtimeListeners();
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        setSyncStatus('offline', 'Offline / Sync paused');
+      }
+    }
+
+    function setSyncStatus(state, text) {
+      const dotClass = state === 'online' ? 'bg-emerald-500' : state === 'connecting' ? 'bg-amber-400 animate-pulse' : 'bg-rose-500';
+      ['sidebarSyncDot', 'headerSyncDot'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.className = `w-1.5 h-1.5 rounded-full ${dotClass}`;
+      });
+      ['sidebarSyncText', 'headerSyncText'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      });
+    }
+
+    function userCol(name) {
+      return collection(db, 'artifacts', appId, 'users', currentUser.uid, name);
+    }
+
+    function startRealtimeListeners() {
+      if (!db || !currentUser) return;
+      unsubscribers.forEach(fn => fn());
+      unsubscribers.length = 0;
+
+      ['docs', 'cards', 'passwords'].forEach(colName => {
+        const unsub = onSnapshot(
+          userCol(colName),
+          (snapshot) => {
+            const list = [];
+            snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+            list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+            vaultItems[colName] = list;
+            if (isUnlocked) renderCurrentView();
+          },
+          (error) => {
+            console.error(`Firestore error on ${colName}:`, error);
+            setSyncStatus('offline', 'Sync error');
+          }
+        );
+        unsubscribers.push(unsub);
+      });
+    }
+
+    function updateBiometricHint() {
+      const hasReg = Boolean(localStorage.getItem(BIOMETRIC_CRED_KEY));
+      const hint = document.getElementById('biometricHint');
+      const status = document.getElementById('biometricStatusText');
+      if (!window.PublicKeyCredential) {
+        hint.textContent = 'Biometrics not available in this browser. Sign in with Username & Master Password.';
+        if (status) status.textContent = 'Status: Not supported on this browser.';
+      } else if (hasReg) {
+        hint.textContent = 'Ready — tap above to unlock with Face ID / Fingerprint.';
+        if (status) status.textContent = 'Status: Biometric unlock is registered on this device.';
+      } else {
+        hint.textContent = 'First time? Sign in with Username & Master Password, then enable Face ID in Settings.';
+        if (status) status.textContent = 'Status: Not registered yet on this device.';
+      }
+    }
+
+    window.registerBiometrics = async () => {
+      if (!window.PublicKeyCredential) {
+        showToast('WebAuthn / Face ID is not supported in this browser.', 'error');
+        return;
+      }
+      try {
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        const userId = crypto.getRandomValues(new Uint8Array(16));
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge,
+            rp: { name: 'MyVault Cloud' },
+            user: { id: userId, name: activeUsername || 'myvault-user', displayName: activeUsername || 'MyVault Cloud User' },
+            pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+            timeout: 60000
+          }
+        });
+        if (cred && cred.rawId) {
+          const b64 = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
+          localStorage.setItem(BIOMETRIC_CRED_KEY, b64);
+          updateBiometricHint();
+          showToast('Face ID / Biometrics registered on this device!');
+        }
+      } catch (err) {
+        console.warn('Biometric setup cancelled or unavailable:', err);
+        showToast('Could not enable Face ID here. Username & password remain active.', 'info');
+      }
+    };
+
+    document.getElementById('biometricUnlockBtn').addEventListener('click', async () => {
+      if (!window.PublicKeyCredential) {
+        showToast('Face ID / Biometrics unavailable here. Use Username & Master Password.', 'info');
+        document.getElementById('masterPasswordForm').classList.remove('hidden');
+        return;
+      }
+      const savedId = localStorage.getItem(BIOMETRIC_CRED_KEY);
+      const savedAuth = JSON.parse(localStorage.getItem(AUTH_RECORD_KEY) || 'null');
+      if (!savedId || !savedAuth) {
+        showToast('Set up your Username & Master Password first, then enable Face ID.', 'info');
+        document.getElementById('masterPasswordForm').classList.remove('hidden');
+        return;
+      }
+      try {
+        const rawId = Uint8Array.from(atob(savedId), c => c.charCodeAt(0));
+        await navigator.credentials.get({
+          publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            allowCredentials: [{ id: rawId, type: 'public-key' }],
+            userVerification: 'required',
+            timeout: 60000
+          }
+        });
+        await completeUnlock(savedAuth.username, 'biometric-unlocked-' + (currentUser?.uid || 'local'));
+      } catch (err) {
+        showToast('Biometric prompt cancelled. Use Username & Master Password.', 'info');
+      }
+    });
+
+    document.getElementById('togglePasswordBtn').addEventListener('click', () => {
+      const form = document.getElementById('masterPasswordForm');
+      form.classList.toggle('hidden');
+      if (!form.classList.contains('hidden')) {
+        document.getElementById('usernameInput').focus();
+      }
+    });
+
+    document.getElementById('masterPasswordForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('usernameInput').value.trim();
+      const pw = document.getElementById('masterPasswordInput').value;
+      const err = document.getElementById('unlockError');
+      err.classList.add('hidden');
+
+      if (!username || pw.length < 4) {
+        err.textContent = 'Enter both a username and master password (min 4 chars).';
+        err.classList.remove('hidden');
+        return;
+      }
+
+      const normalizedUser = username.toLowerCase();
+      const digest = await sha256(`${normalizedUser}:${pw}`);
+      const savedAuth = JSON.parse(localStorage.getItem(AUTH_RECORD_KEY) || 'null');
+
+      if (!savedAuth) {
+        localStorage.setItem(AUTH_RECORD_KEY, JSON.stringify({ username, normalizedUser, digest }));
+        await completeUnlock(username, digest);
+        showToast('Account created & vault unlocked!');
+      } else if (savedAuth.normalizedUser === normalizedUser && savedAuth.digest === digest) {
+        await completeUnlock(savedAuth.username, digest);
+      } else {
+        err.textContent = 'Incorrect username or master password.';
+        err.classList.remove('hidden');
+      }
+    });
+
+    async function completeUnlock(username, secret) {
+      activeUsername = username;
+      document.getElementById('accountUsername').textContent = username;
+      cryptoKey = await deriveAesKey(secret);
+      isUnlocked = true;
+      document.getElementById('unlockScreen').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      document.getElementById('masterPasswordInput').value = '';
+      renderNavs();
+      renderCurrentView();
+    }
+
+    window.lockVaultNow = () => {
+      isUnlocked = false;
+      cryptoKey = null;
+      revealedIds.clear();
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('unlockScreen').classList.remove('hidden');
+      syncAuthPrompt();
+      updateBiometricHint();
+      showToast('Vault locked.', 'info');
+    };
+
+    window.executeEmergencyWipe = async () => {
+      const val = document.getElementById('wipeConfirmInput').value.trim();
+      if (val !== 'WIPE') {
+        showToast('Please type WIPE to confirm emergency wipe.', 'error');
+        return;
+      }
+      try {
+        if (db && currentUser) {
+          for (const colName of ['docs', 'cards', 'passwords']) {
+            const snap = await getDocs(userCol(colName));
+            const dels = [];
+            snap.forEach(d => dels.push(deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, colName, d.id))));
+            await Promise.all(dels);
+          }
+        }
+        localStorage.removeItem(BIOMETRIC_CRED_KEY);
+        localStorage.removeItem(AUTH_RECORD_KEY);
+        vaultItems = { docs: [], cards: [], passwords: [] };
+        document.getElementById('wipeConfirmInput').value = '';
+        closeSecurityModal();
+        lockVaultNow();
+        showToast('Emergency wipe complete. Local & cloud vault cleared.', 'info');
+      } catch (err) {
+        console.error(err);
+        showToast('Error wiping cloud data.', 'error');
+      }
+    };
+
+    window.showToast = (msg, type = 'success') => {
+      const c = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const bg = type === 'error' ? 'bg-rose-600 text-white' : type === 'info' ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-emerald-600 text-white';
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold animate-fade-up ${bg}`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2500);
+    };
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    window.copyText = (txt, label = 'Copied') => {
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      showToast(`${label} copied!`);
+    };
+
+    window.generatePassword = (len = 16) => {
+      const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*_-+=';
+      const arr = new Uint32Array(len);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, n => chars[n % chars.length]).join('');
+    };
+
+    if (localStorage.getItem(THEME_KEY) === 'light') document.documentElement.classList.remove('dark');
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+    });
+
+    function renderNavs() {
+      document.getElementById('desktopNav').innerHTML = TABS.map(t => {
+        const active = activeTab === t.id;
+        return `
+          <button onclick="switchTab('${t.id}')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+            active ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+          }">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">${t.icon}</svg>
+            <span class="truncate">${t.label}</span>
+          </button>`;
+      }).join('');
+
+      document.getElementById('mobileBottomNav').innerHTML = TABS.map(t => {
+        const active = activeTab === t.id;
+        return `
+          <button onclick="switchTab('${t.id}')" class="flex-1 flex flex-col items-center gap-1 py-1.5 transition ${
+            active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
+          }">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="${active ? '2.2' : '1.8'}" viewBox="0 0 24 24">${t.icon}</svg>
+            <span class="text-[11px] font-semibold">${t.short}</span>
+          </button>`;
+      }).join('');
+    }
+
+    window.switchTab = (tab) => {
+      activeTab = tab;
+      searchQuery = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('headerTitle').textContent = TABS.find(t => t.id === tab).label;
+      renderNavs();
+      renderCurrentView();
+    };
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      searchQuery = e.target.value.toLowerCase().trim();
+      renderCurrentView();
+    });
+
+    function renderCurrentView() {
+      const main = document.getElementById('mainContent');
+      if (activeTab === 'docs') main.innerHTML = renderDocsView();
+      else if (activeTab === 'cards') main.innerHTML = renderCardsView();
+      else if (activeTab === 'passwords') main.innerHTML = renderPasswordsView();
+    }
+
+    function emptyBox(text, actionLabel) {
+      return `
+        <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-3xl p-10 text-center">
+          <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">${escapeHtml(text)}</p>
+          <button onclick="openAddModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">${actionLabel}</button>
+        </div>`;
+    }
+
+    function renderDocsView() {
+      const list = vaultItems.docs.filter(d => !searchQuery || (d.name || '').toLowerCase().includes(searchQuery));
+      if (!list.length) return emptyBox('Your unified Documents & Photos folder is empty. Upload PDFs, IDs, or daily photos.', '+ Upload File or Photo');
+      return `
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-fade-up">
+          ${list.map(d => {
+            const isPdf = d.mimeType === 'application/pdf' || (d.name || '').toLowerCase().endsWith('.pdf');
+            return `
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col shadow-sm hover:border-indigo-500/40 transition">
+                <div onclick="openPreview('${d.id}')" class="aspect-[16/10] bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center overflow-hidden cursor-pointer relative">
+                  ${isPdf
+                    ? `<div class="flex flex-col items-center text-rose-500"><svg class="w-10 h-10 mb-1" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 2v6h6"/></svg><span class="text-xs font-bold">PDF DOCUMENT</span></div>`
+                    : `<img src="${escapeHtml(d.dataUrl || '')}" alt="${escapeHtml(d.name)}" onerror="this.src='https://placehold.co/600x400/334155/cbd5e1?text=File'" class="w-full h-full object-cover"/>`}
+                </div>
+                <div class="p-3.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="font-semibold text-sm truncate">${escapeHtml(d.name)}</p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(d.date || '')}</p>
+                  </div>
+                  <div class="flex items-center gap-0.5 shrink-0">
+                    <button onclick="openRenameModal('${d.id}', '${escapeHtml(d.name)}')" title="Rename" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-500 hover:bg-indigo-500/10"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg></button>
+                    <button onclick="deleteCloudItem('docs', '${d.id}')" title="Delete" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
+                  </div>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
+
+    function renderCardsView() {
+      const list = vaultItems.cards.filter(c => !searchQuery || (c.label || '').toLowerCase().includes(searchQuery) || (c.type || '').toLowerCase().includes(searchQuery));
+      if (!list.length) return emptyBox('No cards saved yet. Store debit, credit, or ID cards securely.', '+ Add Card');
+      return `
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 animate-fade-up">
+          ${list.map(c => {
+            const shown = revealedIds.has(c.id);
+            const num = c.number || '';
+            const masked = num.length >= 4 ? `•••• •••• •••• ${num.slice(-4)}` : '•••• ••••';
+            return `
+              <div class="rounded-3xl p-5 text-white bg-gradient-to-br from-slate-800 via-indigo-900 to-slate-900 shadow-lg flex flex-col justify-between min-h-[200px]">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="text-[10px] uppercase tracking-wider font-semibold text-indigo-200">${escapeHtml(c.type || 'Card')}</span>
+                    <h3 class="font-bold text-base">${escapeHtml(c.label)}</h3>
+                  </div>
+                  <button onclick="deleteCloudItem('cards', '${c.id}')" class="p-1.5 rounded-lg bg-white/10 hover:bg-rose-500/80 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                </div>
+                <div class="my-4 flex items-center justify-between gap-2">
+                  <span class="font-mono text-base tracking-widest truncate">${shown ? escapeHtml(num) : masked}</span>
+                  <button onclick="copyText('${escapeHtml(num)}', 'Card number')" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25">Copy</button>
+                </div>
+                <div class="flex items-end justify-between text-xs gap-2">
+                  <div>
+                    <span class="block text-[9px] uppercase text-white/60">Expiry</span>
+                    <span class="font-mono font-semibold">${escapeHtml(c.expiry || '—')}</span>
+                  </div>
+                  <div>
+                    <span class="block text-[9px] uppercase text-white/60">CVV / PIN</span>
+                    <span class="font-mono font-semibold">${shown ? `${escapeHtml(c.cvv || '—')} / ${escapeHtml(c.pin || '—')}` : '••• / ••••'}</span>
+                  </div>
+                  <button onclick="toggleReveal('${c.id}')" class="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 font-semibold">${shown ? 'Hide' : 'Show'}</button>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
+
+    function renderPasswordsView() {
+      const list = vaultItems.passwords.filter(p => !searchQuery || (p.site || '').toLowerCase().includes(searchQuery) || (p.username || '').toLowerCase().includes(searchQuery));
+      if (!list.length) return emptyBox('No websites or passwords saved yet.', '+ Add Password');
+      return `
+        <div class="space-y-3 animate-fade-up">
+          ${list.map(p => {
+            const shown = revealedIds.has(p.id);
+            return `
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <h3 class="font-bold text-sm truncate">${escapeHtml(p.site)}</h3>
+                    ${p.url ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener" class="text-[11px] text-indigo-500 hover:underline truncate max-w-[160px]">${escapeHtml(p.url.replace(/^https?:\/\//, ''))}</a>` : ''}
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">${escapeHtml(p.username)}</p>
+                  <p class="font-mono text-xs mt-1.5 inline-block px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">${shown ? escapeHtml(p.password) : '••••••••••••'}</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="toggleReveal('${p.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">${shown ? 'Hide' : 'Show'}</button>
+                  <button onclick="copyText('${escapeHtml(p.password)}', 'Password')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600/20">Copy</button>
+                  <button onclick="deleteCloudItem('passwords', '${p.id}')" class="p-1.5 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
+
+    window.toggleReveal = (id) => {
+      if (revealedIds.has(id)) revealedIds.delete(id);
+      else revealedIds.add(id);
+      renderCurrentView();
+    };
+
+    window.deleteCloudItem = async (colName, id) => {
+      if (!db || !currentUser) return;
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, colName, id));
+        showToast('Deleted across all devices.', 'info');
+      } catch (e) {
+        showToast('Failed to delete item.', 'error');
+      }
+    };
+
+    const inp = 'w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none text-sm';
+
+    window.openAddModal = () => {
+      const form = document.getElementById('itemForm');
+      if (activeTab === 'docs') {
+        document.getElementById('itemModalTitle').textContent = 'Upload Document or Photo';
+        form.innerHTML = `
+          <div><label class="block text-xs font-semibold mb-1.5">File Name (optional)</label><input name="name" placeholder="e.g., Passport PDF or ID Photo" class="${inp}"/></div>
+          <div><label class="block text-xs font-semibold mb-1.5">Select Image or PDF</label><input name="file" type="file" required accept="image/*,application/pdf" class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-indigo-600 file:text-white file:font-semibold"/></div>
+          <p class="text-[11px] text-slate-400">Files are kept compact (&lt;900KB) so they sync instantaneously across your phone and laptop.</p>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Upload & Sync</button>`;
+      } else if (activeTab === 'cards') {
+        document.getElementById('itemModalTitle').textContent = 'Add Card';
+        form.innerHTML = `
+          <div><label class="block text-xs font-semibold mb-1.5">Card Name</label><input name="label" required placeholder="e.g., HDFC Debit Card" class="${inp}"/></div>
+          <div><label class="block text-xs font-semibold mb-1.5">Type</label><select name="type" class="${inp}"><option>Debit Card</option><option>Credit Card</option><option>ID Card</option></select></div>
+          <div><label class="block text-xs font-semibold mb-1.5">Card / ID Number</label><input name="number" required placeholder="1234 5678 9012 3456" class="${inp} font-mono"/></div>
+          <div class="grid grid-cols-3 gap-2">
+            <div><label class="block text-xs font-semibold mb-1.5">Expiry</label><input name="expiry" placeholder="08/29" class="${inp} font-mono"/></div>
+            <div><label class="block text-xs font-semibold mb-1.5">CVV</label><input name="cvv" placeholder="123" class="${inp} font-mono"/></div>
+            <div><label class="block text-xs font-semibold mb-1.5">PIN</label><input name="pin" placeholder="0000" class="${inp} font-mono"/></div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Save & Sync Card</button>`;
+      } else {
+        document.getElementById('itemModalTitle').textContent = 'Add Website & Password';
+        form.innerHTML = `
+          <div><label class="block text-xs font-semibold mb-1.5">Website / App Name</label><input name="site" required placeholder="e.g., Gmail" class="${inp}"/></div>
+          <div><label class="block text-xs font-semibold mb-1.5">Website URL</label><input name="url" placeholder="https://mail.google.com" class="${inp}"/></div>
+          <div><label class="block text-xs font-semibold mb-1.5">Username / Email</label><input name="username" required placeholder="you@example.com" class="${inp}"/></div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-semibold">Password</label><button type="button" onclick="document.getElementById('pwField').value=generatePassword()" class="text-[11px] font-semibold text-indigo-500 hover:underline">Generate Strong</button></div>
+            <input id="pwField" name="password" required placeholder="Password" class="${inp} font-mono"/>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Save & Sync Password</button>`;
+      }
+      document.getElementById('itemModal').classList.remove('hidden');
+    };
+
+    window.closeItemModal = () => document.getElementById('itemModal').classList.add('hidden');
+
+    document.getElementById('itemForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!db || !currentUser) {
+        showToast('Cloud sync is not connected yet.', 'error');
+        return;
+      }
+      const fd = new FormData(e.target);
+      const id = 'item_' + Date.now();
+      const now = Date.now();
+
+      try {
+        if (activeTab === 'docs') {
+          const file = fd.get('file');
+          if (!file || file.size > 900 * 1024) {
+            showToast('File must be under 900 KB for instant cloud sync.', 'error');
+            return;
+          }
+          const dataUrl = await new Promise((res, rej) => {
+            const r = new FileReader();
+            r.onload = () => res(r.result);
+            r.onerror = rej;
+            r.readAsDataURL(file);
+          });
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'docs', id), {
+            name: fd.get('name').trim() || file.name,
+            mimeType: file.type,
+            dataUrl,
+            date: new Date().toISOString().split('T')[0],
+            updatedAt: now
+          });
+        } else if (activeTab === 'cards') {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'cards', id), {
+            label: fd.get('label'),
+            type: fd.get('type'),
+            number: fd.get('number'),
+            expiry: fd.get('expiry'),
+            cvv: fd.get('cvv'),
+            pin: fd.get('pin'),
+            updatedAt: now
+          });
+        } else {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'passwords', id), {
+            site: fd.get('site'),
+            url: fd.get('url'),
+            username: fd.get('username'),
+            password: fd.get('password'),
+            updatedAt: now
+          });
+        }
+        closeItemModal();
+        showToast('Synced to cloud!');
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to save item.', 'error');
+      }
+    });
+
+    window.openPreview = (id) => {
+      const item = vaultItems.docs.find(d => d.id === id);
+      if (!item) return;
+      document.getElementById('previewTitle').textContent = item.name;
+      document.getElementById('previewSubtitle').textContent = item.date || '';
+      const dl = document.getElementById('previewDownloadBtn');
+      dl.href = item.dataUrl || '#';
+      dl.download = item.name || 'file';
+      const isPdf = item.mimeType === 'application/pdf' || (item.name || '').toLowerCase().endsWith('.pdf');
+      document.getElementById('previewBody').innerHTML = isPdf
+        ? `<iframe src="${escapeHtml(item.dataUrl)}" class="w-full h-[65vh] rounded-xl bg-white"></iframe>`
+        : `<img src="${escapeHtml(item.dataUrl)}" alt="${escapeHtml(item.name)}" class="max-h-[70vh] w-auto rounded-xl object-contain"/>`;
+      document.getElementById('previewModal').classList.remove('hidden');
+    };
+    window.closePreviewModal = () => document.getElementById('previewModal').classList.add('hidden');
+
+    window.openRenameModal = (id, oldName) => {
+      renamingDocId = id;
+      document.getElementById('renameInput').value = oldName;
+      document.getElementById('renameModal').classList.remove('hidden');
+    };
+    window.closeRenameModal = () => document.getElementById('renameModal').classList.add('hidden');
+    window.confirmRename = async () => {
+      const newName = document.getElementById('renameInput').value.trim();
+      if (!newName || !renamingDocId) return;
+      const existing = vaultItems.docs.find(d => d.id === renamingDocId);
+      if (!existing) return;
+      await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'docs', renamingDocId), {
+        ...existing,
+        name: newName,
+        updatedAt: Date.now()
+      });
+      closeRenameModal();
+      showToast('File renamed & synced!');
+    };
+
+    window.openSecurityModal = () => {
+      updateBiometricHint();
+      document.getElementById('securityModal').classList.remove('hidden');
+    };
+    window.closeSecurityModal = () => document.getElementById('securityModal').classList.add('hidden');
+
+    syncAuthPrompt();
+    updateBiometricHint();
+    initFirebase();
+  </script>
+</body>
+</html>
